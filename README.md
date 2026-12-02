@@ -2,7 +2,7 @@
 
 [Play Quadrant Clash on GitHub Pages](https://dthuy681.github.io/quadrant-clash/)
 
-Quadrant Clash is a retro arcade character-sorting game. Enter a display name and drag or tap each character into the square where you think they belong. Submit your board to see how your placements compare with the owner’s answer key.
+Quadrant Clash is a medieval tournament-themed character-sorting game. Enter a display name and drag or tap each character into the square where you think they belong. Submit your board to see how your placements compare with the owner’s answer key.
 
 | Placement | Points |
 | --- | --- |
@@ -16,6 +16,6 @@ Open **Owner console → Player rounds** and select a nickname to inspect that s
 
 ## GitHub Pages
 
-Publish from the root of the main branch. The game uses no frontend dependencies. HTML, CSS and JavaScript are directly editable. The font and original pixel artwork are embedded in the stylesheet. The hosted API origin is set in config.js.
+Publish from the root of the main branch. The game uses no frontend dependencies. HTML, CSS and JavaScript are directly editable. The stylesheet includes the manuscript fonts, their licenses, and heraldic icons. The castle panorama is in tournament.webp. The hosted API origin is set in config.js.
 
 The server source, database migration, tests, and build workflow are in the source archive.

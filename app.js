@@ -20,7 +20,7 @@ function read(store,k){try{return JSON.parse(store.getItem(localStorageKey+k));}
 function write(store,k,v){try{if(v===null)store.removeItem(localStorageKey+k);else store.setItem(localStorageKey+k,JSON.stringify(v));}catch{}}
 async function request(route,data){
  const res=await fetch(apiRoot+'/api/'+route,{method:data===undefined?'GET':'POST',cache:'no-store',credentials:apiRoot?'omit':'same-origin',headers:data===undefined?{}:{'Content-Type':'application/json'},body:data===undefined?undefined:JSON.stringify(data)});
- let obj;try{obj=await res.json();}catch{throw Error('The arcade service is unavailable. Please retry.');}
+ let obj;try{obj=await res.json();}catch{throw Error('The game is unavailable. Please retry.');}
  if(!res.ok){const e=Error(obj.error||'Please try again.');e.status=res.status;throw e;}return obj;
 }
 let round=read(sessionStorage,'round'), deck=[], version=null, selected='', loading=false, busy=false, sound=!!read(localStorage,'sound'), soundContext;
@@ -33,7 +33,7 @@ if(round && ('studyEnd' in round || 'layout' in round)){
 }
 if(!round||!Array.isArray(round.deck)||!Array.isArray(round.guesses)||!Number.isFinite(round.startedAt)||(!round.result&&Date.now()-round.startedAt>86400000))round=null;
 const mode=()=>!round?'idle':round.result?'done':'play';
-function beep(f=420){if(!sound)return;try{soundContext||=new AudioContext();soundContext.resume().catch(()=>{});const o=soundContext.createOscillator(),g=soundContext.createGain();o.type='square';o.frequency.value=f;g.gain.setValueAtTime(.03,soundContext.currentTime);g.gain.exponentialRampToValueAtTime(.001,soundContext.currentTime+.075);o.connect(g);g.connect(soundContext.destination);o.start();o.stop(soundContext.currentTime+.08);}catch{}}
+function beep(f=420){if(!sound)return;try{soundContext||=new AudioContext();soundContext.resume().catch(()=>{});const o=soundContext.createOscillator(),g=soundContext.createGain();o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(.09,soundContext.currentTime);g.gain.exponentialRampToValueAtTime(.001,soundContext.currentTime+.17);o.connect(g);g.connect(soundContext.destination);o.start();o.stop(soundContext.currentTime+.18);}catch{}}
 function paintSound(){const n=$('#sound');n.classList.toggle('off',!sound);n.title=n.ariaLabel=sound?'Turn sound off':'Turn sound on';n.setAttribute('aria-pressed',String(sound));}
 $('#sound').onclick=()=>{sound=!sound;write(localStorage,'sound',sound);paintSound();beep();};paintSound();
 function message(txt){const n=$('#message');n.hidden=!txt;n.textContent=txt;}
@@ -56,7 +56,7 @@ $('#resumeDraft').onclick=()=>{
 };
 function resultLink(result){return result?.ref?'#result/'+result.ref:'#result';}
 function header(q){
- const h=mk('div','qhead');h.append(icon(symbols[q]),mk('h3','',categories[q]),mk('small','','Q'+(q+1)));return h;
+ const h=mk('div','qhead');h.append(icon(symbols[q]),mk('h3','',categories[q]));return h;
 }
 function quadrantBox(q){return mk('section','quadrant q'+q);}
 function choose(name){if(mode()!=='play')return;selected=selected===name?'':name;beep(330);say(selected?name+' selected. Choose a square.':'Selection cleared.');render();}
@@ -116,7 +116,7 @@ function drawBoard(){
    cell.dataset.slot=slot;cell.type='button';cell.ariaLabel=label;cell.title=label;cell.tabIndex=phase==='play'?0:-1;
    cell.append(mk('span','cell-no',String(j+1).padStart(2,'0')));
    if(name){cell.classList.add('occupied');cell.append(mk('strong','',name));}
-   else cell.append(bonus?icon('star'):mk('span','plus','+'));
+   else cell.append(bonus?icon('star'):mk('span','plus','✦'));
    if(phase==='done'&&round.result.marks[slot]!==null)cell.append(mk('span','points','+'+round.result.marks[slot]));
    if(phase==='play'){
     cell.classList.add('playable');if(name&&selected===name)cell.classList.add('chosen');
@@ -151,6 +151,7 @@ function tick(){
 }
 function render(){
  const phase=mode(),count=round?.guesses.filter(Boolean).length??0,total=(round?.deck||deck).length;
+ $('#playerPanelTitle').textContent=phase==='idle'?'Player registration':'Your round';
  const badge=$('#stateBadge');badge.textContent={idle:'Ready',play:'In play',done:'Finished'}[phase];badge.classList.toggle('live',phase==='play');
  $('#placed').textContent=count+' / '+total+' placed';$('#startForm').hidden=!!round;$('#activeConsole').hidden=!round;
  $('#start').disabled=busy||loading||!deck.length;
