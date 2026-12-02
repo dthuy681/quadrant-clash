@@ -194,26 +194,22 @@ $('#submit').onclick=finishRound;
 $('#restart').onclick=()=>{round=null;storeRound();selected='';message('');loadBoard();};
 function dialogRules(){$('#rules').showModal();}
 $('#help').onclick=$('#rulesLink').onclick=dialogRules;document.querySelectorAll('.close').forEach(b=>b.onclick=()=>b.closest('dialog').close());
-let standingsRequest=0,standingsSnapshot='',standingsPages={finished:1,unfinished:1};
+let standingsRequest=0,standingsSnapshot='',standingsPages=1;
 function boardName(version){return version===0?'Starter board':'Board '+version;}
 function makeTable(host,headings){
  const table=mk('table'),head=table.createTHead().insertRow();
  for(const heading of headings)head.append(mk('th','',heading));
  host.append(table);return table.createTBody();
 }
-async function standingsPage(status){
+async function standingsPage(){
  const rows=[];let offset=0;
- for(let i=0;i<standingsPages[status]&&offset!==null;i++){
-  const page=await request('scores?status='+status+'&offset='+offset);
+ for(let i=0;i<standingsPages&&offset!==null;i++){
+  const page=await request('scores?offset='+offset);
   rows.push(...page.rows);offset=page.nextOffset??null;
  }
  return {rows,more:offset!==null};
 }
-function moreButton(host,status){
- const button=mk('button','small-btn','Show more '+(status==='finished'?'scores':'unfinished rounds'));
- button.onclick=()=>{standingsPages[status]++;scores();};host.append(button);
-}
-function drawStandings(finished,unfinished){
+function drawStandings(finished){
  const host=$('#leadersBody');host.replaceChildren();
  let lastBoard=null,body;
  for(const r of finished.rows){
@@ -227,26 +223,20 @@ function drawStandings(finished,unfinished){
   tr.insertCell().textContent=r.score;tr.insertCell().textContent=clock(r.elapsed);
  }
  if(!finished.rows.length)host.append(mk('p','hint','No submitted scores yet. Choose “Finish & see score” in the game to post one.'));
- if(finished.more)moreButton(host,'finished');
- if(unfinished.rows.length){
-  host.append(mk('h3','standings-heading','Unsubmitted rounds'),mk('p','hint','Rounds started in the past 24 hours. A score appears after the player finishes.'));
-  const table=makeTable(host,['Player','Board','Started']);
-  for(const r of unfinished.rows){
-   const tr=table.insertRow();tr.insertCell().textContent=r.player;tr.insertCell().textContent=boardName(r.board);
-   tr.insertCell().textContent=new Date(r.started).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
-  }
-  if(unfinished.more)moreButton(host,'unfinished');
+ if(finished.more){
+  const button=mk('button','small-btn','Show more scores');
+  button.onclick=()=>{standingsPages++;scores();};host.append(button);
  }
 }
 async function scores(){
  const sequence=++standingsRequest, status=$('#scoreStatus');
  if(!standingsSnapshot)status.textContent='Loading rounds…';
  try{
-  const [finished,unfinished]=await Promise.all([standingsPage('finished'),standingsPage('unfinished')]);
+  const finished=await standingsPage();
   if(sequence!==standingsRequest||location.hash!=='#leaders')return;
-  const snapshot=JSON.stringify([finished,unfinished]);
+  const snapshot=JSON.stringify(finished);
   status.textContent='';
-  if(snapshot!==standingsSnapshot){drawStandings(finished,unfinished);standingsSnapshot=snapshot;}
+  if(snapshot!==standingsSnapshot){drawStandings(finished);standingsSnapshot=snapshot;}
  }catch(e){if(sequence===standingsRequest)status.textContent=e.message+' Use Refresh to try again.';}
 }
 $('#refreshScores').onclick=scores;
