@@ -1,5 +1,7 @@
 # Quadrant Clash
 
+[Play Quadrant Clash on GitHub Pages](https://dthuy681.github.io/quadrant-clash/)
+
 A retro arcade memory game from Judy’s Arcade. Open the GitHub Pages site, enter a display name, and study the four quadrants for 15 seconds. Drag or tap each name back into place, then submit your board.
 
 | Placement | Points |
