@@ -354,23 +354,22 @@ function ownerRoundDetail(host,result){
  const {player,score,version,placements,answerKey,marks}=result;
  host.append(mk('h3','standings-heading',player+' · '+boardName(version)),mk('p','hint',score+' points · '+clock(result.elapsed)));
  const grid=mk('div','arena answer-board');
+ host.append(mk('h3','standings-heading','Player’s picks'));
  if(Array.isArray(placements)){
-  host.append(mk('h3','standings-heading','Player’s picks'),grid);
+  host.append(grid);
   reviewBoard(grid,placements,marks);
   const comparison=mk('div','owner-table');host.append(mk('h3','standings-heading','Character choices'),comparison);
   comparePlacements(comparison,answerKey,placements,'Player’s square');
   return;
  }
  const placed=marks.filter(points=>points!==null).length;
- const countText=placed===result.total?'All '+placed+' characters were played. ':placed+' of '+result.total+' characters were played. ';
- host.append(mk('p','hint',countText+'This older round saved points per square. If the player still has the original game tab, refreshing it can restore their picks.'));
- const refresh=mk('button','small-btn','Check for restored picks');refresh.onclick=owner;host.append(refresh);
- host.append(mk('h3','standings-heading','Answer key · '+boardName(version)),mk('p','hint','These names show the correct positions for the board played.'),grid);
- reviewBoard(grid,answerKey);
- const details=mk('details','legacy-scores'),scoresGrid=mk('div','arena answer-board');
- details.append(mk('summary','','View the player’s points by square'),mk('p','hint','Exact matches show the character’s name. Other played squares show the points earned.'),scoresGrid);
+ const countText=placed+' of '+result.total+' cards placed. ';
+ const evidence=result.exact?'Names are shown for exact matches. Other played squares show their saved points.':'Only the points for each square were saved. The character names are missing.';
+ host.append(mk('p','hint',countText+evidence),grid);
  const exactNames=marks.map((points,slot)=>points>=100?answerKey[slot]:'');
- reviewBoard(scoresGrid,exactNames,marks);host.append(details);
+ reviewBoard(grid,exactNames,marks);
+ host.append(mk('p','recovery-hint','To restore the names, ask the player to refresh their original game tab. If that tab still holds their choices, they will appear here.'));
+ const refresh=mk('button','small-btn','Check for restored picks');refresh.onclick=owner;host.append(refresh);
 }
 async function owner(){
  const hash=location.hash,host=$('#ownerBody'),tabs=$('#ownerTabs');
