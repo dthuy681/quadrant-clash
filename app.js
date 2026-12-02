@@ -5,6 +5,13 @@ function icon(name){const i=mk('i');i.dataset.icon=name;paintIcon(i);return i;}
 function paintIcon(i){i.setAttribute('aria-hidden','true');}
 document.querySelectorAll('i[data-icon]').forEach(paintIcon);
 const categories=['Politics','Business','Joker','Engineer / Scientist'], symbols=['politics','business','joker','science'], centers=[14,15,20,21];
+// Read both boards in display order while keeping each stored square and its bonus.
+const boardLayout=[
+ {category:0,squares:[0,1,2,3,4,5,6,7,8]},
+ {category:1,squares:[0,1,2,3,4,5,6,7,8]},
+ {category:3,squares:[2,1,0,5,4,3,8,7,6]},
+ {category:2,squares:[2,1,0,5,4,3,8,7,6]}
+];
 const slotIndex=(q,j)=>(Math.floor(q/2)*3+Math.floor(j/3))*6+(q%2)*3+j%3;
 const clock=ms=>{const s=Math.max(0,Math.floor(ms/1000));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');};
 const apiRoot=window.ARCADE_API||'';
@@ -77,9 +84,9 @@ function draggable(node,name){
 }
 function drawBoard(){
  const host=$('#arena');host.replaceChildren();const phase=mode();
- for(let q=0;q<4;q++){
+ for(const {category:q,squares:order} of boardLayout){
   const box=quadrantBox(q),grid=mk('div','squares');box.append(header(q),grid);
-  for(let j=0;j<9;j++){
+  for(const j of order){
    const slot=slotIndex(q,j),bonus=centers.includes(slot),cell=mk('button','cell'+(bonus?' bonus':''));
    const name=phase==='study'?round.layout[slot]:round?.guesses?.[slot]||'';
    const label=categories[q]+', square '+(j+1)+(bonus?', double points':'')+(name?', '+name:', empty');
@@ -157,7 +164,7 @@ async function owner(){
  const host=$('#ownerBody');host.textContent='Loading board editor…';
  try{const b=await request('owner');host.replaceChildren();host.append(mk('p','hint','Set the answer key by typing names into their squares. Leave unused squares blank. Publishing a changed layout starts a new leaderboard.'));
  const form=mk('form'),fields=[],grid=mk('div','owner-grid');
- for(let q=0;q<4;q++){const box=quadrantBox(q),squares=mk('div','squares');box.append(header(q),squares);for(let j=0;j<9;j++){const slot=slotIndex(q,j),label=mk('label','',String(j+1).padStart(2,'0')+(centers.includes(slot)?' ★':'')),input=mk('input');input.maxLength=24;input.value=b.cells[slot];input.setAttribute('aria-label',categories[q]+' square '+(j+1));label.append(input);squares.append(label);fields[slot]=input;}grid.append(box);}
+ for(const {category:q,squares:order} of boardLayout){const box=quadrantBox(q),squares=mk('div','squares');box.append(header(q),squares);for(const j of order){const slot=slotIndex(q,j),label=mk('label','',String(j+1).padStart(2,'0')+(centers.includes(slot)?' ★':'')),input=mk('input');input.maxLength=24;input.value=b.cells[slot];input.setAttribute('aria-label',categories[q]+' square '+(j+1));label.append(input);squares.append(label);fields[slot]=input;}grid.append(box);}
  const save=mk('button','primary','Publish board'),notice=mk('p','message');notice.setAttribute('role','status');form.append(grid,save,notice);host.append(form);
  form.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{const cells=fields.map(n=>n.value.trim());const updated=await request('owner',{version:b.id,cells});b.id=updated.version;notice.textContent='Board published. New players will see this layout.';loadBoard();}catch(err){notice.textContent=err.message;}finally{save.disabled=false;}};
  }catch(e){host.textContent=e.message;if(e.status===401){const a=mk('a','primary','Sign in as owner');a.href='/signin-with-chatgpt?return_to='+encodeURIComponent('/?editor=1');a.target='_top';host.append(mk('p','hint'),a);}}
