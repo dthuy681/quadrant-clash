@@ -24,8 +24,15 @@ async function request(route,data){
  if(!res.ok){const e=Error(obj.error||'Please try again.');e.status=res.status;throw e;}return obj;
 }
 let round=read(sessionStorage,'round'), deck=[], version=null, selected='', loading=false, busy=false, sound=!!read(localStorage,'sound'), soundContext;
-if(!round||!Array.isArray(round.deck)||!Array.isArray(round.guesses)||!Number.isFinite(round.studyEnd)||Date.now()-round.studyEnd>86400000)round=null;
-const mode=()=>!round?'idle':round.result?'done':round.layout&&Date.now()<round.studyEnd?'study':'play';
+// Upgrade sessions saved by the old preview screen without displaying its answer key.
+if(round && ('studyEnd' in round || 'layout' in round)){
+ round.startedAt=round.studyEnd-15000;
+ delete round.studyEnd;
+ delete round.layout;
+ write(sessionStorage,'round',round);
+}
+if(!round||!Array.isArray(round.deck)||!Array.isArray(round.guesses)||!Number.isFinite(round.startedAt)||Date.now()-round.startedAt>86400000)round=null;
+const mode=()=>!round?'idle':round.result?'done':'play';
 function beep(f=420){if(!sound)return;try{soundContext||=new AudioContext();soundContext.resume().catch(()=>{});const o=soundContext.createOscillator(),g=soundContext.createGain();o.type='square';o.frequency.value=f;g.gain.setValueAtTime(.03,soundContext.currentTime);g.gain.exponentialRampToValueAtTime(.001,soundContext.currentTime+.075);o.connect(g);g.connect(soundContext.destination);o.start();o.stop(soundContext.currentTime+.08);}catch{}}
 function paintSound(){const n=$('#sound');n.classList.toggle('off',!sound);n.title=n.ariaLabel=sound?'Turn sound off':'Turn sound on';n.setAttribute('aria-pressed',String(sound));}
 $('#sound').onclick=()=>{sound=!sound;write(localStorage,'sound',sound);paintSound();beep();};paintSound();
@@ -88,7 +95,7 @@ function drawBoard(){
   const box=quadrantBox(q),grid=mk('div','squares');box.append(header(q),grid);
   for(const j of order){
    const slot=slotIndex(q,j),bonus=centers.includes(slot),cell=mk('button','cell'+(bonus?' bonus':''));
-   const name=phase==='study'?round.layout[slot]:round?.guesses?.[slot]||'';
+   const name=round?.guesses?.[slot]||'';
    const label=categories[q]+', square '+(j+1)+(bonus?', double points':'')+(name?', '+name:', empty');
    cell.dataset.slot=slot;cell.type='button';cell.ariaLabel=label;cell.title=label;cell.tabIndex=phase==='play'?0:-1;
    cell.append(mk('span','cell-no',String(j+1).padStart(2,'0')));
@@ -112,21 +119,20 @@ function drawDeck(){
  $('#deckCount').textContent=remaining.length+' card'+(remaining.length===1?'':'s');
  for(const name of remaining){const card=mk('button','card'+(selected===name?' chosen':''));card.disabled=phase!=='play';card.setAttribute('aria-pressed',String(selected===name));card.append(mk('span','grip'),mk('span','',name));card.onclick=()=>choose(name);if(phase==='play')draggable(card,name);host.append(card);}
  if(!remaining.length)host.append(mk('p','deck-empty',round?'All names placed.':loading?'Loading names…':'No names available.'));
- $('#deckHint').textContent=phase==='study'?'Study the board before the names disappear.':phase==='done'?'Your submitted placements are on the board.':selected?'Selected: '+selected+'. Tap a square to place.':'Drag a name to a square, or tap to place.';
+ $('#deckHint').textContent=phase==='done'?'Your submitted placements are on the board.':selected?'Selected: '+selected+'. Tap a square to place.':'Drag a name to a square, or tap to place.';
  if(phase==='play'&&selected&&round.guesses.includes(selected)){const undo=mk('button','small-btn','Return selected name to deck');undo.onclick=()=>unplace(selected);host.append(undo);}
  host.ondragover=e=>{if(phase==='play')e.preventDefault();};host.ondrop=e=>{e.preventDefault();unplace(e.dataTransfer.getData('text/plain'));};
 }
 function tick(){
  if(!round)return;
- if(round.layout&&Date.now()>=round.studyEnd&&!round.result){delete round.layout;storeRound();beep(630);say('Place the names. Your timer has started.');render();return;}
- const phase=mode();$('#time').textContent=phase==='study'?String(Math.max(0,Math.ceil((round.studyEnd-Date.now())/1000)))+'s':clock(round.result?.elapsed??(Date.now()-round.studyEnd));
+ $('#time').textContent=clock(round.result?.elapsed??(Date.now()-round.startedAt));
 }
 function render(){
  const phase=mode(),count=round?.guesses.filter(Boolean).length??0,total=(round?.deck||deck).length;
- const badge=$('#stateBadge');badge.textContent={idle:'Ready',study:'Memorize',play:'In play',done:'Finished'}[phase];badge.classList.toggle('live',phase==='study'||phase==='play');
+ const badge=$('#stateBadge');badge.textContent={idle:'Ready',play:'In play',done:'Finished'}[phase];badge.classList.toggle('live',phase==='play');
  $('#placed').textContent=count+' / '+total+' placed';$('#startForm').hidden=!!round;$('#activeConsole').hidden=!round;
  $('#start').disabled=busy||loading||!deck.length;
- if(round){$('#sessionName').textContent=round.player;$('#phase').textContent=phase==='study'?'Study the board':phase==='done'?'Round complete':'Round in progress';$('#timeLabel').textContent=phase==='study'?'Study time':'Time';$('#countLabel').textContent=phase==='done'?'Score':'Placed';$('#count').textContent=phase==='done'?round.result.score:count+'/'+total;$('#submit').hidden=phase==='done';$('#submit').disabled=busy||phase!=='play'||count===0;$('#submit').textContent=phase==='study'?'Memorize the names…':busy?'Submitting…':'Submit board';$('#restart').hidden=phase!=='done'&&!(round.expired);}
+ if(round){$('#sessionName').textContent=round.player;$('#phase').textContent=phase==='done'?'Round complete':'Round in progress';$('#countLabel').textContent=phase==='done'?'Score':'Placed';$('#count').textContent=phase==='done'?round.result.score:count+'/'+total;$('#submit').hidden=phase==='done';$('#submit').disabled=busy||phase!=='play'||count===0;$('#submit').textContent=busy?'Submitting…':'Submit board';$('#restart').hidden=phase!=='done'&&!(round.expired);}
  drawBoard();drawDeck();tick();
 }
 async function loadBoard(){
@@ -140,7 +146,7 @@ $('#name').value=read(localStorage,'name')||'';
 $('#startForm').onsubmit=async e=>{
  e.preventDefault();if(busy)return;const player=$('#name').value.trim();if(!player){message('Enter your name to play.');$('#name').focus();return;}
  busy=true;message('');render();
- try{const r=await request('start',{player});round={id:r.id,version:r.version,player,deck:r.deck,layout:r.layout,studyEnd:Date.now()+r.studyMs,guesses:Array(36).fill('')};selected='';write(localStorage,'name',player);storeRound();beep(600);$('#arena').scrollIntoView({block:'nearest'});}
+ try{const r=await request('start',{player});round={id:r.id,version:r.version,player,deck:r.deck,startedAt:Date.now(),guesses:Array(36).fill('')};selected='';write(localStorage,'name',player);storeRound();beep(600);$('#arena').scrollIntoView({block:'nearest'});}
  catch(e){message(e.message);}finally{busy=false;render();}
 };
 $('#submit').onclick=async()=>{
@@ -171,4 +177,4 @@ async function owner(){
 }
 if(apiRoot)$('#ownerLink').href=apiRoot+'/?editor=1';
 function route(){const where=location.hash==='#leaders'?'leaders':(location.hash==='#owner'||(!location.hash&&new URLSearchParams(location.search).has('editor')))?'owner':'game';$('#gameView').hidden=where!=='game';$('#leadersView').hidden=where!=='leaders';$('#ownerView').hidden=where!=='owner';$('#navGame').classList.toggle('selected',where==='game');$('#navLeaders').classList.toggle('selected',where==='leaders');if(where==='leaders')scores();if(where==='owner')owner();}
-window.addEventListener('hashchange',route);setInterval(tick,200);loadBoard();route();
+window.addEventListener('hashchange',route);setInterval(tick,1000);loadBoard();route();

@@ -2,7 +2,7 @@
 
 [Play Quadrant Clash on GitHub Pages](https://dthuy681.github.io/quadrant-clash/)
 
-Quadrant Clash is a retro arcade memory game. Open the GitHub Pages site, enter a display name, and study the four quadrants for 15 seconds. Drag or tap each name back into place, then submit your board.
+Quadrant Clash is a retro arcade character-sorting game. Enter a display name and drag or tap each character into the square where you think they belong. Submit your board to see how your placements compare with the owner’s answer key.
 
 | Placement | Points |
 | --- | --- |
