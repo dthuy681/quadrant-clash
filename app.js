@@ -390,7 +390,6 @@ async function owner(){
   }else if(e.status!==403){const retry=mk('button','small-btn','Retry');retry.onclick=owner;host.append(mk('p','hint'),retry);}
  }
 }
-$('#ownerLink').href=apiRoot?apiRoot+'/?editor=1#owner-rounds':'#owner-rounds';
 function route(){
  const hash=location.hash;
  const isResult=hash==='#result'||hash.startsWith('#result/');

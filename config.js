@@ -1,1 +1,1 @@
-window.ARCADE_API = "https://quadrant-clash-judys-arcade.bakedibis16.chatgpt.site";
+window.ARCADE_API = "https://quadrant-clash.bakedibis16.chatgpt.site";
