@@ -254,32 +254,42 @@ function refreshVisibleScores(){if(!document.hidden&&location.hash==='#leaders')
 document.addEventListener('visibilitychange',refreshVisibleScores);
 setInterval(refreshVisibleScores,15000);
 
-function showCorrectBoard(answerKey,guesses,version){
- const host=$('#answerBoard'),tableHost=$('#comparisonTable'),slots=[];
- host.replaceChildren();tableHost.replaceChildren();
+function reviewBoard(host,cells,marks){
+ host.replaceChildren();
  for(const {category:q,squares:order} of boardLayout){
   const box=quadrantBox(q),grid=mk('div','squares');box.append(header(q),grid);
   for(const j of order){
-   const slot=slotIndex(q,j),name=answerKey[slot],bonus=centers.includes(slot);
-   const position=categories[q]+' · '+(j+1);slots[slot]=position;
+   const slot=slotIndex(q,j),name=cells[slot],bonus=centers.includes(slot);
+   const position=categories[q]+' · '+(j+1);
    const cell=mk('div','cell'+(bonus?' bonus':'')+(name?' occupied':''));
    cell.append(mk('span','cell-no',String(j+1).padStart(2,'0')));
    if(name)cell.append(mk('strong','',name));
    else if(bonus)cell.append(icon('star'));
+   if(Number.isFinite(marks?.[slot]))cell.append(mk('span','points','+'+marks[slot]));
    cell.title=position+(name?' · '+name:' · Empty');grid.append(cell);
   }
   host.append(box);
  }
+}
+function comparePlacements(host,answerKey,guesses,choiceLabel){
+ host.replaceChildren();const positions=[];
+ for(const {category:q,squares} of boardLayout){
+  for(const j of squares)positions[slotIndex(q,j)]=categories[q]+' · '+(j+1);
+ }
+ const body=makeTable(host,['Character',choiceLabel,'Correct square']);
+ answerKey.forEach((name,slot)=>{
+  if(!name)return;
+  const picked=guesses.indexOf(name),row=body.insertRow();
+  row.insertCell().textContent=name;
+  row.insertCell().textContent=picked<0?'Unplaced':positions[picked];
+  row.insertCell().textContent=positions[slot];
+ });
+}
+function showCorrectBoard(answerKey,guesses,version){
+ reviewBoard($('#answerBoard'),answerKey);
  $('#answerIntro').textContent='The correct placement for every character on '+boardName(version)+'.';
  if(Array.isArray(guesses)){
-  const body=makeTable(tableHost,['Character','Your square','Correct square']);
-  answerKey.forEach((name,slot)=>{
-   if(!name)return;
-   const picked=guesses.indexOf(name),row=body.insertRow();
-   row.insertCell().textContent=name;
-   row.insertCell().textContent=picked<0?'Unplaced':slots[picked];
-   row.insertCell().textContent=slots[slot];
-  });
+  comparePlacements($('#comparisonTable'),answerKey,guesses,'Your square');
   $('#placementComparison').hidden=false;
  }
  $('#answerReview').hidden=false;
@@ -307,10 +317,10 @@ async function showResult(ref){
   breakdown.hidden=false;
   if(receipt){
    try{
-    const review=score.answerKey?score:await request('finish',{id:receipt.id});
+    const review=score.answerKey&&score.placements?score:await request('finish',{id:receipt.id,guesses:receipt.guesses});
     if(location.hash!==hash)return;
     if(!Array.isArray(review.answerKey))throw Error('The correct board is unavailable.');
-    if(own&&!local.answerKey){round.result=review;storeRound();}
+    if(own&&(!local.answerKey||!local.placements)){round.result=review;storeRound();}
     showCorrectBoard(review.answerKey,review.placements??receipt.guesses,review.version);
    }catch(e){
     if(location.hash!==hash)return;
@@ -320,20 +330,74 @@ async function showResult(ref){
   }
  }catch(e){if(location.hash===hash)detail.textContent=e.message;}
 }
-async function owner(){
- const host=$('#ownerBody');host.textContent='Loading board editor…';
- try{const b=await request('owner');host.replaceChildren();host.append(mk('p','hint','Set the answer key by typing names into their squares. Leave unused squares blank. Each published layout has its own ranking on the shared leaderboard.'));
+function editBoard(host,b){
+ host.append(mk('h3','standings-heading','Edit board'),mk('p','hint','Set the answer key by typing names into their squares. Leave unused squares blank. Each published layout has its own ranking on the shared leaderboard.'));
  const form=mk('form'),fields=[],grid=mk('div','owner-grid');
  for(const {category:q,squares:order} of boardLayout){const box=quadrantBox(q),squares=mk('div','squares');box.append(header(q),squares);for(const j of order){const slot=slotIndex(q,j),label=mk('label','',String(j+1).padStart(2,'0')+(centers.includes(slot)?' ★':'')),input=mk('input');input.maxLength=24;input.value=b.cells[slot];input.setAttribute('aria-label',categories[q]+' square '+(j+1));label.append(input);squares.append(label);fields[slot]=input;}grid.append(box);}
  const save=mk('button','primary','Publish board'),notice=mk('p','message');notice.setAttribute('role','status');form.append(grid,save,notice);host.append(form);
  form.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{const cells=fields.map(n=>n.value.trim());const updated=await request('owner',{version:b.id,cells});b.id=updated.version;notice.textContent='Board published. New players will see this layout.';loadBoard();}catch(err){notice.textContent=err.message;}finally{save.disabled=false;}};
- }catch(e){host.textContent=e.message;if(e.status===401){const a=mk('a','primary','Sign in as owner');a.href='/signin-with-chatgpt?return_to='+encodeURIComponent('/?editor=1');a.target='_top';host.append(mk('p','hint'),a);}}
 }
-if(apiRoot)$('#ownerLink').href=apiRoot+'/?editor=1';
+function ownerRoundList(host,page,offset){
+ host.append(mk('h3','standings-heading','Player rounds'),mk('p','hint','Open a submitted round to see the player’s choices. Unsubmitted rounds are shown for 24 hours.'));
+ const refresh=mk('button','small-btn','Refresh rounds');refresh.onclick=owner;host.append(refresh);
+ if(!page.rows.length){host.append(mk('p','hint','No rounds yet.'));return;}
+ const wrapper=mk('div','owner-table');host.append(wrapper);
+ const body=makeTable(wrapper,['Player','Board','Status','When']);
+ for(const entry of page.rows){
+  const row=body.insertRow(),player=row.insertCell();
+  if(entry.finished){
+   const link=mk('a','score-link',entry.player);link.href='#owner-round/'+entry.ref;
+   link.ariaLabel='Review placements for '+entry.player;player.append(link);
+  }else player.textContent=entry.player;
+  row.insertCell().textContent=boardName(entry.board);
+  row.insertCell().textContent=entry.finished?entry.score+' pts':'Unsubmitted';
+  row.insertCell().textContent=new Date(entry.finished||entry.started).toLocaleString([], {month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
+ }
+ for(const [label,start] of [['Previous',offset?Math.max(0,offset-50):null],['Next',page.nextOffset]]){
+  if(start===null)continue;
+  const link=mk('a','small-btn',label);link.href=start?'#owner-rounds/'+start:'#owner-rounds';host.append(link);
+ }
+}
+function ownerRoundDetail(host,result){
+ const {player,score,version,placements,answerKey,marks}=result;
+ host.append(mk('h3','standings-heading',player+' · '+boardName(version)),mk('p','hint',score+' points · '+clock(result.elapsed)));
+ host.append(mk('h3','standings-heading','Submitted board'));
+ let cells=placements;
+ if(!Array.isArray(placements)){
+  cells=marks.map((points,slot)=>points===null?'':points>=100?answerKey[slot]:'Name unavailable');
+  host.append(mk('p','hint','This older round saved points per square. Exact matches identify the character. Other occupied squares are marked “Name unavailable”.'));
+ }
+ const grid=mk('div','arena answer-board');host.append(grid);reviewBoard(grid,cells,marks);
+ if(Array.isArray(placements)){
+  const comparison=mk('div','owner-table');host.append(mk('h3','standings-heading','Character choices'),comparison);
+  comparePlacements(comparison,answerKey,placements,'Player’s square');
+ }
+}
+async function owner(){
+ const hash=location.hash,host=$('#ownerBody'),tabs=$('#ownerTabs');
+ const editing=hash==='#owner',detail=hash.startsWith('#owner-round/');
+ const offset=Number(/^#owner-rounds\/(\d+)$/.exec(hash)?.[1]||0);
+ const path=editing?'owner':detail?'owner/round?ref='+encodeURIComponent(hash.slice('#owner-round/'.length)):'owner/rounds?offset='+offset;
+ host.textContent='Loading owner console…';tabs.hidden=true;
+ try{
+  const data=await request(path);if(location.hash!==hash)return;
+  host.replaceChildren();tabs.hidden=false;
+  for(const a of tabs.querySelectorAll('a')){if(a.hash===(editing?'#owner':'#owner-rounds'))a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');}
+  if(editing)editBoard(host,data);else if(detail)ownerRoundDetail(host,data);else ownerRoundList(host,data,offset);
+ }catch(e){
+  if(location.hash!==hash)return;
+  host.textContent=e.message;
+  if(e.status===401){
+   const a=mk('a','primary','Sign in as owner');a.href='/signin-with-chatgpt?return_to='+encodeURIComponent('/?editor=1'+hash);a.target='_top';host.append(mk('p','hint'),a);
+  }else if(e.status!==403){const retry=mk('button','small-btn','Retry');retry.onclick=owner;host.append(mk('p','hint'),retry);}
+ }
+}
+$('#ownerLink').href=apiRoot?apiRoot+'/?editor=1#owner-rounds':'#owner-rounds';
 function route(){
  const hash=location.hash;
  const isResult=hash==='#result'||hash.startsWith('#result/');
- const isOwner=hash==='#owner'||(!hash&&new URLSearchParams(location.search).has('editor'));
+ const isOwner=hash==='#owner'||hash==='#owner-rounds'||hash.startsWith('#owner-rounds/')||hash.startsWith('#owner-round/')||(!hash&&new URLSearchParams(location.search).has('editor'));
+ if(isOwner&&apiRoot){location.replace(apiRoot+'/?editor=1'+(hash||'#owner-rounds'));return;}
  const view=isResult?'result':hash==='#leaders'?'leaders':isOwner?'owner':'game';
  for(const name of ['game','leaders','owner','result'])$('#'+name+'View').hidden=name!==view;
  $('#navGame').classList.toggle('selected',view==='game');

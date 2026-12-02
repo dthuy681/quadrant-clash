@@ -26,6 +26,9 @@ i[data-icon]{display:inline-block;flex:none;width:1em;height:1em;vertical-align:
 .answer-board{padding:0;max-width:730px}.answer-board .cell strong{padding:10px 0 2px;text-align:center}
 #placementComparison{max-width:730px;margin-top:14px}#placementComparison summary{color:var(--lav);cursor:pointer;font-weight:650}#comparisonTable{overflow-x:auto;margin-top:8px}#comparisonTable td{overflow-wrap:anywhere}
 @media(max-width:480px){#resultView .leader-content{padding:13px}.answer-board .quadrant{padding:4px}.answer-board .squares{gap:3px}.answer-board .cell{aspect-ratio:auto;min-height:48px}.answer-board .cell strong{font-size:10px}#comparisonTable td{font-size:13px}}
+.entry-note{color:var(--muted);font-size:12px;margin-top:7px}
+.owner-tabs{display:flex;gap:8px;margin-bottom:18px}.owner-tabs a[aria-current]{border-color:var(--lav);color:#eddfff}
+.owner-table{overflow-x:auto;margin:10px 0 17px}.owner-table table{width:100%;border-collapse:collapse}.owner-table th,.owner-table td{text-align:left;padding:9px 6px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.owner-table th{font:12px var(--mono);color:var(--muted)}.owner-table td{font-size:14px}
 
 i[data-icon="business"]{--icon:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAsAAAAJCAYAAADkZNYtAAAAQUlEQVR4nJWQQQoAIBACNfr/l6dTEItL5c1FHFnrEICKbLveYrh6d42J4Jfg1rxuO8ixuSPGZoDqJWkkbDfp6xsLl9EsBHKH5EAAAAAASUVORK5CYII=)}
 i[data-icon="cards"]{--icon:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAkAAAAHCAYAAADam2dgAAAANElEQVR4nGNkgIL/////ZyAEcCn6////f0ZckoyMjIwwRSzIArhMZUGXQDYBr1uwmkTIZwCKOSvvgefciQAAAABJRU5ErkJggg==)}

@@ -10,7 +10,9 @@ Quadrant Clash is a retro arcade character-sorting game. Enter a display name an
 | Exact square | 100 |
 | Exact highlighted center square | 200 |
 
-Choose **Owner console** in the footer to sign in and edit the fixed layout. The server stores the answer key and scores and keeps leaderboards separate by layout version.
+Every submitted score appears on the leaderboard, grouped by the board played. Players see the correct board after finishing and can compare each character with their own placement.
+
+Open **Owner console → Player rounds** and select a nickname to inspect that submission. Choose **Edit board** to change the fixed layout for future rounds.
 
 ## GitHub Pages
 
