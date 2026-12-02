@@ -31,7 +31,7 @@ if(round && ('studyEnd' in round || 'layout' in round)){
  delete round.layout;
  write(sessionStorage,'round',round);
 }
-if(!round||!Array.isArray(round.deck)||!Array.isArray(round.guesses)||!Number.isFinite(round.startedAt)||Date.now()-round.startedAt>86400000)round=null;
+if(!round||!Array.isArray(round.deck)||!Array.isArray(round.guesses)||!Number.isFinite(round.startedAt)||(!round.result&&Date.now()-round.startedAt>86400000))round=null;
 const mode=()=>!round?'idle':round.result?'done':'play';
 function beep(f=420){if(!sound)return;try{soundContext||=new AudioContext();soundContext.resume().catch(()=>{});const o=soundContext.createOscillator(),g=soundContext.createGain();o.type='square';o.frequency.value=f;g.gain.setValueAtTime(.03,soundContext.currentTime);g.gain.exponentialRampToValueAtTime(.001,soundContext.currentTime+.075);o.connect(g);g.connect(soundContext.destination);o.start();o.stop(soundContext.currentTime+.08);}catch{}}
 function paintSound(){const n=$('#sound');n.classList.toggle('off',!sound);n.title=n.ariaLabel=sound?'Turn sound off':'Turn sound on';n.setAttribute('aria-pressed',String(sound));}
@@ -251,12 +251,14 @@ function reviewBoard(host,cells,marks){
   for(const j of order){
    const slot=slotIndex(q,j),name=cells[slot],bonus=centers.includes(slot);
    const position=categories[q]+' · '+(j+1);
-   const cell=mk('div','cell'+(bonus?' bonus':'')+(name?' occupied':''));
+   const scored=Number.isFinite(marks?.[slot]);
+   const cell=mk('div','cell'+(bonus?' bonus':'')+(name||scored?' occupied':''));
    cell.append(mk('span','cell-no',String(j+1).padStart(2,'0')));
    if(name)cell.append(mk('strong','',name));
+   else if(scored)cell.append(mk('strong','',marks[slot]+' pts'));
    else if(bonus)cell.append(icon('star'));
-   if(Number.isFinite(marks?.[slot]))cell.append(mk('span','points','+'+marks[slot]));
-   cell.title=position+(name?' · '+name:' · Empty');grid.append(cell);
+   if(name&&scored)cell.append(mk('span','points','+'+marks[slot]));
+   cell.title=position+(name?' · '+name:scored?' · Played':' · Empty')+(scored?' · '+marks[slot]+' pts':'');grid.append(cell);
   }
   host.append(box);
  }
@@ -351,17 +353,24 @@ function ownerRoundList(host,page,offset){
 function ownerRoundDetail(host,result){
  const {player,score,version,placements,answerKey,marks}=result;
  host.append(mk('h3','standings-heading',player+' · '+boardName(version)),mk('p','hint',score+' points · '+clock(result.elapsed)));
- host.append(mk('h3','standings-heading','Submitted board'));
- let cells=placements;
- if(!Array.isArray(placements)){
-  cells=marks.map((points,slot)=>points===null?'':points>=100?answerKey[slot]:'Name unavailable');
-  host.append(mk('p','hint','This older round saved points per square. Exact matches identify the character. Other occupied squares are marked “Name unavailable”.'));
- }
- const grid=mk('div','arena answer-board');host.append(grid);reviewBoard(grid,cells,marks);
+ const grid=mk('div','arena answer-board');
  if(Array.isArray(placements)){
+  host.append(mk('h3','standings-heading','Player’s picks'),grid);
+  reviewBoard(grid,placements,marks);
   const comparison=mk('div','owner-table');host.append(mk('h3','standings-heading','Character choices'),comparison);
   comparePlacements(comparison,answerKey,placements,'Player’s square');
+  return;
  }
+ const placed=marks.filter(points=>points!==null).length;
+ const countText=placed===result.total?'All '+placed+' characters were played. ':placed+' of '+result.total+' characters were played. ';
+ host.append(mk('p','hint',countText+'This older round saved points per square. If the player still has the original game tab, refreshing it can restore their picks.'));
+ const refresh=mk('button','small-btn','Check for restored picks');refresh.onclick=owner;host.append(refresh);
+ host.append(mk('h3','standings-heading','Answer key · '+boardName(version)),mk('p','hint','These names show the correct positions for the board played.'),grid);
+ reviewBoard(grid,answerKey);
+ const details=mk('details','legacy-scores'),scoresGrid=mk('div','arena answer-board');
+ details.append(mk('summary','','View the player’s points by square'),mk('p','hint','Exact matches show the character’s name. Other played squares show the points earned.'),scoresGrid);
+ const exactNames=marks.map((points,slot)=>points>=100?answerKey[slot]:'');
+ reviewBoard(scoresGrid,exactNames,marks);host.append(details);
 }
 async function owner(){
  const hash=location.hash,host=$('#ownerBody'),tabs=$('#ownerTabs');
@@ -396,4 +405,15 @@ function route(){
  if(view==='owner')owner();
  if(isResult){showResult(hash.slice(8));$('#resultView').scrollIntoView({block:'start'});}
 }
-window.addEventListener('hashchange',route);setInterval(tick,1000);loadBoard();route();
+async function restoreSavedPicks(saved){
+ if(!saved?.result||Array.isArray(saved.result.placements)||!saved.guesses.some(Boolean))return;
+ try{
+  const result=await request('finish',{id:saved.id,guesses:saved.guesses});
+  if(!Array.isArray(result.placements)||round?.id!==saved.id)return;
+  round.result=result;round.guesses=result.placements;storeRound();render();
+  if(location.hash==='#result'||location.hash===resultLink(result))showResult(result.ref);
+ }catch{
+  // The original submission stays available on this device for the next visit.
+ }
+}
+window.addEventListener('hashchange',route);setInterval(tick,1000);loadBoard();route();restoreSavedPicks(round);
