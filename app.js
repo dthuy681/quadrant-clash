@@ -13,6 +13,9 @@ const boardLayout=[
  {category:2,squares:[2,1,0,5,4,3,8,7,6]}
 ];
 const slotIndex=(q,j)=>(Math.floor(q/2)*3+Math.floor(j/3))*6+(q%2)*3+j%3;
+const cellNames=cell=>Array.isArray(cell)?cell:cell?[cell]:[];
+const allNames=cells=>(cells||[]).flatMap(cellNames);
+const nameSlot=(cells,name)=>cells.findIndex(cell=>cellNames(cell).includes(name));
 const clock=ms=>{const s=Math.max(0,Math.floor(ms/1000));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');};
 const apiRoot=window.ARCADE_API||'';
 const localStorageKey='judysArcade.quadrants.';
@@ -83,11 +86,25 @@ function boardAxes(host){
 function choose(name){if(mode()!=='play')return;selected=selected===name?'':name;beep(330);say(selected?name+' selected. Choose a square.':'Selection cleared.');render();}
 function place(name,slot){
  if(busy||mode()!=='play'||!round.deck.includes(name))return;
- const original=round.guesses.indexOf(name),other=round.guesses[slot];
- if(original!==-1)round.guesses[original]=other||'';
- round.guesses[slot]=name;selected='';storeRound();beep(510);say(name+' placed.');render();
+ const original=nameSlot(round.guesses,name);
+ if(original!==-1)round.guesses[original]=cellNames(round.guesses[original]).filter(n=>n!==name);
+ round.guesses[slot]=[...cellNames(round.guesses[slot]),name];selected='';storeRound();beep(510);say(name+' placed.');render();
 }
-function unplace(name){if(busy||mode()!=='play')return;const i=round.guesses.indexOf(name);if(i>=0){round.guesses[i]='';selected='';storeRound();say(name+' returned to the deck.');render();}}
+function unplace(name){if(busy||mode()!=='play')return;const i=nameSlot(round.guesses,name);if(i>=0){round.guesses[i]=cellNames(round.guesses[i]).filter(n=>n!==name);selected='';storeRound();say(name+' returned to the deck.');render();}}
+function addCellNames(cell,names,slot,play){
+ const stack=mk('div','cell-people');cell.classList.add('occupied','has-people');
+ for(const name of names){
+  const chip=mk(play?'button':'strong','placed-name',name);
+  if(play){
+   chip.type='button';chip.ariaLabel='Select '+name;chip.setAttribute('aria-pressed',String(selected===name));
+   chip.classList.toggle('chosen',selected===name);
+   chip.onclick=()=>{if(selected&&selected!==name)place(selected,slot);else choose(name);};
+   draggable(chip,name);
+  }
+  stack.append(chip);
+ }
+ cell.append(stack);
+}
 let suppressClickUntil=0;
 document.addEventListener('click',event=>{
  if(performance.now()<suppressClickUntil){event.preventDefault();event.stopImmediatePropagation();}
@@ -131,18 +148,18 @@ function drawBoard(){
  for(const {category:q,squares:order} of boardLayout){
   const box=quadrantBox(q),grid=mk('div','squares');box.append(header(q),grid);
   for(const j of order){
-   const slot=slotIndex(q,j),bonus=centers.includes(slot),cell=mk('button','cell'+(bonus?' bonus':''));
-   const name=round?.guesses?.[slot]||'';
-   const label=categories[q]+', square '+(j+1)+(bonus?', double points':'')+(name?', '+name:', empty');
-   cell.dataset.slot=slot;cell.type='button';cell.ariaLabel=label;cell.title=label;cell.tabIndex=phase==='play'?0:-1;
+   const slot=slotIndex(q,j),bonus=centers.includes(slot),cell=mk('div','cell'+(bonus?' bonus':''));
+   const names=cellNames(round?.guesses?.[slot]);
+   const label=categories[q]+', square '+(j+1)+(bonus?', double points':'')+(names.length?', '+names.join(', '):', empty');
+   cell.dataset.slot=slot;cell.title=label;
+   const target=mk('button','cell-target');target.type='button';target.ariaLabel=label;target.tabIndex=phase==='play'?0:-1;target.disabled=phase!=='play';cell.append(target);
    cell.append(mk('span','cell-no',String(j+1).padStart(2,'0')));
-   if(name){cell.classList.add('occupied');cell.append(mk('strong','',name));}
+   if(names.length)addCellNames(cell,names,slot,phase==='play');
    else cell.append(bonus?icon('star'):mk('span','plus','✦'));
    if(phase==='done'&&round.result.marks[slot]!==null)cell.append(mk('span','points','+'+round.result.marks[slot]));
    if(phase==='play'){
-    cell.classList.add('playable');if(name&&selected===name)cell.classList.add('chosen');
-    if(name)draggable(cell,name);
-    cell.onclick=()=>{if(selected&&selected!==name)place(selected,slot);else if(name)choose(name);else say('Select a name from the deck first.');};
+    cell.classList.add('playable');if(names.includes(selected))cell.classList.add('chosen');
+    target.onclick=()=>{if(selected)place(selected,slot);else if(names.length===1)choose(names[0]);else say('Select a character to move, or select a name from the deck.');};
     cell.ondragover=e=>{e.preventDefault();cell.classList.add('over');};cell.ondragleave=()=>cell.classList.remove('over');
     cell.ondrop=e=>{e.preventDefault();cell.classList.remove('over');place(e.dataTransfer.getData('text/plain'),slot);};
    }
@@ -153,7 +170,7 @@ function drawBoard(){
  boardAxes(host);
 }
 function drawDeck(){
- const phase=mode(),host=$('#deck'),list=round?round.deck:deck,remaining=list.filter(n=>!round?.guesses.includes(n));host.replaceChildren();
+ const phase=mode(),host=$('#deck'),list=round?round.deck:deck,remaining=list.filter(n=>!allNames(round?.guesses).includes(n));host.replaceChildren();
  $('#deckCount').textContent=remaining.length+' card'+(remaining.length===1?'':'s');
  for(const name of remaining){const card=mk('button','card'+(selected===name?' chosen':''));card.disabled=phase!=='play';card.setAttribute('aria-pressed',String(selected===name));card.append(mk('span','grip'),mk('span','',name));card.onclick=()=>choose(name);if(phase==='play')draggable(card,name);host.append(card);}
  if(!remaining.length){
@@ -163,8 +180,8 @@ function drawDeck(){
    finish.disabled=busy;finish.onclick=finishRound;host.append(finish);
   }
  }
- $('#deckHint').textContent=phase==='done'?'Your submitted placements are on the board.':selected?'Selected: '+selected+'. Tap a square to place.':'Drag a name to a square, or tap to place.';
- if(phase==='play'&&selected&&round.guesses.includes(selected)){const undo=mk('button','small-btn','Return selected name to deck');undo.onclick=()=>unplace(selected);host.append(undo);}
+ $('#deckHint').textContent=phase==='done'?'Your submitted placements are on the board.':selected?'Selected: '+selected+'. Tap a square to place.':'Drag or tap to place. Several characters can share a square.';
+ if(phase==='play'&&selected&&nameSlot(round.guesses,selected)>=0){const undo=mk('button','small-btn','Return selected name to deck');undo.onclick=()=>unplace(selected);host.append(undo);}
  host.ondragover=e=>{if(phase==='play')e.preventDefault();};host.ondrop=e=>{e.preventDefault();unplace(e.dataTransfer.getData('text/plain'));};
 }
 function tick(){
@@ -172,7 +189,7 @@ function tick(){
  $('#time').textContent=clock(round.result?.elapsed??(Date.now()-round.startedAt));
 }
 function render(){
- const phase=mode(),count=round?.guesses.filter(Boolean).length??0,total=(round?.deck||deck).length;
+ const phase=mode(),count=allNames(round?.guesses).length,total=(round?.deck||deck).length;
  $('#playerPanelTitle').textContent=phase==='idle'?'Player registration':'Your round';
  const badge=$('#stateBadge');badge.textContent={idle:'Ready',play:'In play',done:'Finished'}[phase];badge.classList.toggle('live',phase==='play');
  $('#placed').textContent=count+' / '+total+' placed';$('#startForm').hidden=!!round;$('#activeConsole').hidden=!round;
@@ -200,7 +217,7 @@ $('#startForm').onsubmit=async e=>{
  catch(e){message(e.message);}finally{busy=false;render();}
 };
 async function finishRound(){
- if(busy||mode()!=='play'||!round.guesses.some(Boolean))return;
+ if(busy||mode()!=='play'||!allNames(round.guesses).length)return;
  busy=true;message('');render();
  try{
   const score=await request('finish',{id:round.id,guesses:round.guesses});
@@ -272,16 +289,16 @@ function reviewBoard(host,cells,marks){
  for(const {category:q,squares:order} of boardLayout){
   const box=quadrantBox(q),grid=mk('div','squares');box.append(header(q),grid);
   for(const j of order){
-   const slot=slotIndex(q,j),name=cells[slot],bonus=centers.includes(slot);
+   const slot=slotIndex(q,j),names=cellNames(cells[slot]),bonus=centers.includes(slot);
    const position=categories[q]+' · '+(j+1);
    const scored=Number.isFinite(marks?.[slot]);
-   const cell=mk('div','cell'+(bonus?' bonus':'')+(name||scored?' occupied':''));
+   const cell=mk('div','cell'+(bonus?' bonus':'')+(names.length||scored?' occupied':''));
    cell.append(mk('span','cell-no',String(j+1).padStart(2,'0')));
-   if(name)cell.append(mk('strong','',name));
+   if(names.length)addCellNames(cell,names,slot,false);
    else if(scored)cell.append(mk('strong','',marks[slot]+' pts'));
    else if(bonus)cell.append(icon('star'));
-   if(name&&scored)cell.append(mk('span','points','+'+marks[slot]));
-   cell.title=position+(name?' · '+name:scored?' · Played':' · Empty')+(scored?' · '+marks[slot]+' pts':'');grid.append(cell);
+   if(names.length&&scored)cell.append(mk('span','points','+'+marks[slot]));
+   cell.title=position+(names.length?' · '+names.join(', '):scored?' · Played':' · Empty')+(scored?' · '+marks[slot]+' pts':'');grid.append(cell);
   }
   host.append(box);
  }
@@ -293,12 +310,13 @@ function comparePlacements(host,answerKey,guesses,choiceLabel){
   for(const j of squares)positions[slotIndex(q,j)]=categories[q]+' · '+(j+1);
  }
  const body=makeTable(host,['Character',choiceLabel,'Correct square']);
- answerKey.forEach((name,slot)=>{
-  if(!name)return;
-  const picked=guesses.indexOf(name),row=body.insertRow();
-  row.insertCell().textContent=name;
-  row.insertCell().textContent=picked<0?'Unplaced':positions[picked];
-  row.insertCell().textContent=positions[slot];
+ answerKey.forEach((cell,slot)=>{
+  for(const name of cellNames(cell)){
+   const picked=nameSlot(guesses,name),row=body.insertRow();
+   row.insertCell().textContent=name;
+   row.insertCell().textContent=picked<0?'Unplaced':positions[picked];
+   row.insertCell().textContent=positions[slot];
+  }
  });
 }
 function showCorrectBoard(answerKey,guesses,version){
@@ -323,11 +341,11 @@ async function showResult(ref){
   if(!ref&&!own)throw Error('Select a player from the leaderboard to see their result.');
   const score=own?local:await request('result?ref='+encodeURIComponent(ref));
   if(location.hash!==hash)return;
-  const placed=score.placed??score.marks.filter(mark=>mark!==null).length;
+  const placed=score.placed??(score.placements?allNames(score.placements).length:score.marks.filter(mark=>mark!==null).length);
   title.textContent=(score.player??round.player)+' · '+boardName(score.version);
   points.textContent=score.score+' PTS';
   detail.textContent=placed+' of '+score.total+' cards placed in '+clock(score.elapsed)+'.';
-  for(const [label,value] of [['Exact squares',score.exact],['Correct quadrant only',score.hits-score.exact],['Other placements',placed-score.hits]]){
+ for(const [label,value] of [['Characters in exact squares',score.exact],['Correct quadrant only',score.hits-score.exact],['Other placements',placed-score.hits]]){
    const line=mk('span','',label);line.append(mk('b','',value));breakdown.append(line);
   }
   breakdown.hidden=false;
@@ -347,12 +365,12 @@ async function showResult(ref){
  }catch(e){if(location.hash===hash)detail.textContent=e.message;}
 }
 function editBoard(host,b){
- host.append(mk('h3','standings-heading','Edit board'),mk('p','hint','Set the answer key by typing names into their squares. Leave unused squares blank. Each published layout has its own ranking on the shared leaderboard.'));
+ host.append(mk('h3','standings-heading','Edit board'),mk('p','hint','Type one name per line in each square. Several names can share a square. Leave unused squares blank. Each published layout has its own ranking on the shared leaderboard.'));
  const form=mk('form'),fields=[],grid=mk('div','owner-grid');
- for(const {category:q,squares:order} of boardLayout){const box=quadrantBox(q),squares=mk('div','squares');box.append(header(q),squares);for(const j of order){const slot=slotIndex(q,j),label=mk('label','',String(j+1).padStart(2,'0')+(centers.includes(slot)?' ★':'')),input=mk('input');input.maxLength=24;input.value=b.cells[slot];input.setAttribute('aria-label',categories[q]+' square '+(j+1));label.append(input);squares.append(label);fields[slot]=input;}grid.append(box);}
+ for(const {category:q,squares:order} of boardLayout){const box=quadrantBox(q),squares=mk('div','squares');box.append(header(q),squares);for(const j of order){const slot=slotIndex(q,j),label=mk('label','',String(j+1).padStart(2,'0')+(centers.includes(slot)?' ★':'')),input=mk('textarea');input.rows=3;input.value=cellNames(b.cells[slot]).join('\n');input.setAttribute('aria-label',categories[q]+' square '+(j+1));label.append(input);squares.append(label);fields[slot]=input;}grid.append(box);}
  boardAxes(grid);
  const save=mk('button','primary','Publish board'),notice=mk('p','message');notice.setAttribute('role','status');form.append(grid,save,notice);host.append(form);
- form.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{const cells=fields.map(n=>n.value.trim());const updated=await request('owner',{version:b.id,cells});b.id=updated.version;notice.textContent='Board published. New players will see this layout.';loadBoard();}catch(err){notice.textContent=err.message;}finally{save.disabled=false;}};
+ form.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{const cells=fields.map(n=>n.value.split(/\r?\n/).map(name=>name.trim()).filter(Boolean));const updated=await request('owner',{version:b.id,cells});b.id=updated.version;notice.textContent='Board published. New players will see this layout.';loadBoard();}catch(err){notice.textContent=err.message;}finally{save.disabled=false;}};
 }
 function ownerRoundList(host,page,offset){
  host.append(mk('h3','standings-heading','Player rounds'),mk('p','hint','Open a submitted round to see the player’s choices. Unsubmitted rounds are shown for 24 hours.'));
@@ -429,7 +447,7 @@ function route(){
  if(isResult){showResult(hash.slice(8));$('#resultView').scrollIntoView({block:'start'});}
 }
 async function restoreSavedPicks(saved){
- if(!saved?.result||Array.isArray(saved.result.placements)||!saved.guesses.some(Boolean))return;
+ if(!saved?.result||Array.isArray(saved.result.placements)||!allNames(saved.guesses).length)return;
  try{
   const result=await request('finish',{id:saved.id,guesses:saved.guesses});
   if(!Array.isArray(result.placements)||round?.id!==saved.id)return;
