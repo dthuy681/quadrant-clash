@@ -45,6 +45,18 @@ function storeRound(){
  else if(round&&read(localStorage,'draft')?.id===round.id)write(localStorage,'draft',null);
 }
 if(round)storeRound();
+function clearPreviousTournament(resetAt){
+ if(!resetAt)return;
+ if(round&&round.startedAt<resetAt){round=null;selected='';write(sessionStorage,'round',null);}
+ const draft=read(localStorage,'draft');
+ if(draft&&draft.startedAt<resetAt)write(localStorage,'draft',null);
+ try{
+  const prefix=localStorageKey+'receipt.';
+  for(const key of Object.keys(localStorage)){
+   if(key.startsWith(prefix)&&Number(key.slice(prefix.length).split('-')[0])<resetAt)localStorage.removeItem(key);
+  }
+ }catch{}
+}
 function draftToResume(){
  const draft=read(localStorage,'draft');
  return draft&&Array.isArray(draft.guesses)&&Array.isArray(draft.deck)&&Date.now()-draft.startedAt<86400000?draft:null;
@@ -175,7 +187,7 @@ function render(){
 }
 async function loadBoard(){
  loading=true;render();
- try{const info=await request('board');deck=info.deck;version=info.version;if(!round)message('');}
+ try{const info=await request('board');clearPreviousTournament(info.resetAt);deck=info.deck;version=info.version;if(!round)message('');if(location.hash==='#result'||location.hash.startsWith('#result/'))route();}
  catch(e){if(!round){message(e.message);showRetry();}}
  finally{loading=false;render();}
 }
@@ -184,7 +196,7 @@ $('#name').value=read(localStorage,'name')||'';
 $('#startForm').onsubmit=async e=>{
  e.preventDefault();if(busy)return;const player=$('#name').value.trim();if(!player){message('Enter your name to play.');$('#name').focus();return;}
  busy=true;message('');render();
- try{const r=await request('start',{player});round={id:r.id,version:r.version,player,deck:r.deck,startedAt:Date.now(),guesses:Array(36).fill('')};selected='';write(localStorage,'name',player);storeRound();beep(600);$('#arena').scrollIntoView({block:'nearest'});}
+ try{const r=await request('start',{player});clearPreviousTournament(r.resetAt);round={id:r.id,version:r.version,player,deck:r.deck,startedAt:r.started,guesses:Array(36).fill('')};selected='';write(localStorage,'name',player);storeRound();beep(600);$('#arena').scrollIntoView({block:'nearest'});}
  catch(e){message(e.message);}finally{busy=false;render();}
 };
 async function finishRound(){
