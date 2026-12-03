@@ -175,6 +175,19 @@ i[data-icon] {
 .board-foot { display: flex; justify-content: space-between; gap: 8px; align-items: center; margin: 0 14px 13px; font: 13px/1.35 var(--sans); color: var(--muted); }
 .board-foot span:first-child { display: inline-flex; align-items: center; gap: 6px; }
 .board-foot i, .board-foot b { color: #7e5b23; }
+.quadrant-guide { padding: 16px; border-top: 1px solid var(--line); }
+.quadrant-guide h3 { font: 600 21px/1.2 var(--serif); color: var(--forest); margin-bottom: 12px; }
+.quadrant-guide dl { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; margin: 0; }
+.quadrant-guide dl > div { padding-left: 10px; border-left: 3px solid #793e36; }
+.quadrant-guide .guide-business { border-color: #285847; }
+.quadrant-guide .guide-science { border-color: #2c4e65; }
+.quadrant-guide .guide-joker { border-color: #543d66; }
+.quadrant-guide dt { font: 600 17px/1.3 var(--serif); color: var(--ink); }
+.quadrant-guide dt span { font: 13px/1.3 var(--sans); color: var(--muted); white-space: nowrap; }
+.quadrant-guide dd { margin: 5px 0 0; font-size: 14px; line-height: 1.5; color: #504936; }
+@media (max-width: 420px) {
+  .quadrant-guide dl { grid-template-columns: 1fr; gap: 13px; }
+}
 
 /* Entries, name cards, round records, and the owner's ledger. */
 .console label, .readouts small { display: block; margin-bottom: 5px; color: #4c4634; font: 600 15px/1.3 var(--serif); }
