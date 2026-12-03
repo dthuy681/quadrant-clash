@@ -59,6 +59,15 @@ function header(q){
  const h=mk('div','qhead');h.append(icon(symbols[q]),mk('h3','',categories[q]));return h;
 }
 function quadrantBox(q){return mk('section','quadrant q'+q);}
+function boardAxes(host){
+ host.classList.add('with-axes');
+ for(const [direction,label] of [['top','Power'],['bottom','Knowledge'],['left','Structure'],['right','Spontaneity']]){
+  const axis=mk('div','board-axis axis-'+direction),text=mk('span','',label);
+  axis.append(text);host.append(axis);
+ }
+ const crossing=mk('span','axis-cross','✦');crossing.setAttribute('aria-hidden','true');host.append(crossing);
+ host.setAttribute('aria-label','Character board. Horizontal axis, Structure on the left to Spontaneity on the right. Vertical axis, Power at the top to Knowledge at the bottom.');
+}
 function choose(name){if(mode()!=='play')return;selected=selected===name?'':name;beep(330);say(selected?name+' selected. Choose a square.':'Selection cleared.');render();}
 function place(name,slot){
  if(busy||mode()!=='play'||!round.deck.includes(name))return;
@@ -129,6 +138,7 @@ function drawBoard(){
   }
   host.append(box);
  }
+ boardAxes(host);
 }
 function drawDeck(){
  const phase=mode(),host=$('#deck'),list=round?round.deck:deck,remaining=list.filter(n=>!round?.guesses.includes(n));host.replaceChildren();
@@ -263,6 +273,7 @@ function reviewBoard(host,cells,marks){
   }
   host.append(box);
  }
+ boardAxes(host);
 }
 function comparePlacements(host,answerKey,guesses,choiceLabel){
  host.replaceChildren();const positions=[];
@@ -327,6 +338,7 @@ function editBoard(host,b){
  host.append(mk('h3','standings-heading','Edit board'),mk('p','hint','Set the answer key by typing names into their squares. Leave unused squares blank. Each published layout has its own ranking on the shared leaderboard.'));
  const form=mk('form'),fields=[],grid=mk('div','owner-grid');
  for(const {category:q,squares:order} of boardLayout){const box=quadrantBox(q),squares=mk('div','squares');box.append(header(q),squares);for(const j of order){const slot=slotIndex(q,j),label=mk('label','',String(j+1).padStart(2,'0')+(centers.includes(slot)?' ★':'')),input=mk('input');input.maxLength=24;input.value=b.cells[slot];input.setAttribute('aria-label',categories[q]+' square '+(j+1));label.append(input);squares.append(label);fields[slot]=input;}grid.append(box);}
+ boardAxes(grid);
  const save=mk('button','primary','Publish board'),notice=mk('p','message');notice.setAttribute('role','status');form.append(grid,save,notice);host.append(form);
  form.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{const cells=fields.map(n=>n.value.trim());const updated=await request('owner',{version:b.id,cells});b.id=updated.version;notice.textContent='Board published. New players will see this layout.';loadBoard();}catch(err){notice.textContent=err.message;}finally{save.disabled=false;}};
 }
